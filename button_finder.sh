@@ -1,12 +1,16 @@
 #!/bin/bash
-dstartsAt=145
-dendsAt=195
+
+prevYR=$(cat ProgramFiles/y_center_r)
+prevYD=$(cat ProgramFiles/y_center_d)
+
+dstartsAt=$(echo "($prevYD + 100)/2"|bc)
+dendsAt=$(echo "$dstartsAt + 100"|bc)
 dx=700
 
 #rstartsAt=200
 #rendsAt=250
-rstartsAt=250
-rendsAt=350
+rstartsAt=$(echo "($prevYR + 100)/2 + 40"|bc)
+rendsAt=$(echo "$rstartsAt + 100"|bc)
 rx=435
 
 step=2

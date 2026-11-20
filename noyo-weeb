@@ -370,15 +370,10 @@ find_btn_d(){
     sleep 1
     download_page_y_center=$(./button_finder "d" "$retry_count")
 }
-retry_count=1
-download() {
-    # movement from animepahe page to episode redirect page
-    # and to the next episode on next loop so on
-    key_press "CTRL" "PRIOR"
-    sleep $sleep
 
-    # Runs on 1st time
-        while [[ $rButtonFound != true ]]; do
+findRPageButton() {
+    
+    while [[ $rButtonFound != true ]]; do
             find_btn_r
             a_move "499.266" "$redirect_page_y_center"
             sleep $sleep
@@ -390,6 +385,7 @@ download() {
                 'y')
                     rButtonFound=true
                     retry_count=0
+                    echo $redirect_page_y_center > ProgramFiles/y_center_r
                     ;;
                 'u')
                     ((retry_count--))
@@ -400,11 +396,10 @@ download() {
 
             focus_ffox
         done
+}
 
-    a_move "499.266" "$redirect_page_y_center"
-    click
-    sleep $sleep
-
+findDPageButton() {
+    
     while [[ $dButtonFound != true ]]; do
         find_btn_d
         a_move "750.584" "$download_page_y_center"
@@ -417,6 +412,7 @@ download() {
                 'y')
                     dButtonFound=true
                     retry_count=0
+                    echo $download_page_y_center > ProgramFiles/y_center_d
                     ;;
                 'u')
                     ((retry_count--))
@@ -426,11 +422,84 @@ download() {
             esac
         focus_ffox
     done
+}
+
+movePastMemR() {
+    [[ $rButtonFound != "true" ]] && {
+        [[ -f ProgramFiles/y_center_r ]] && {
+            previousR="$(cat ProgramFiles/y_center_r)"
+            a_move "499.266" "$previousR"
+            sleep $sleep
+            focus_term
+            echo -en "\n Is is correct? (y/n): "
+            read -rn1 check
+            case "${check,,}" in
+                'y')
+                    redirect_page_y_center="$previousR"
+                    rButtonFound="true"
+                    ;;
+                'n')
+                    :
+                    ;;
+                *)
+                    echo "invalid choice!"
+            esac
+            focus_ffox
+        } || {
+            echo "|⛌| ProgramFiles/y_center_r missing!"
+        }
+    }
+}
+
+movePastMemD() {
+    [[ $dButtonFound != true ]] && {
+        [[ -f ProgramFiles/y_center_d ]] && {
+            previousD="$(cat ProgramFiles/y_center_d)"
+            a_move "750.584" "$previousD"
+            sleep $sleep
+            focus_term
+            echo -en "\n Is is correct? (y/n): "
+            read -rn1 check
+            case "${check,,}" in
+                'y')
+                    download_page_y_center="$previousD"
+                    dButtonFound="true"
+                    ;;
+                'n')
+                    :
+                    ;;
+                *)
+                    echo "invalid choice!"
+            esac
+            focus_ffox
+        } || {
+            echo "|⛌| ProgramFiles/y_center_d missing!"
+        }
+    }
+}
+
+retry_count=1
+download() {
+    # movement from animepahe page to episode redirect page
+    # and to the next episode on next loop so on
+    key_press "CTRL" "PRIOR"
+    sleep $sleep
+
+    # Runs on 1st time
+    movePastMemR
+    findRPageButton
+
+    a_move "499.266" "$redirect_page_y_center"
+    click
+    sleep $sleep
+
+    movePastMemD
+    findDPageButton
     
     #extra sleep to help get focus on button correctly
     sleep $(echo "$sleep * 0.5"|bc -l)
     a_move "750.584" "$download_page_y_center"
-    click
+    #click
     sleep $sleep
 }
 
