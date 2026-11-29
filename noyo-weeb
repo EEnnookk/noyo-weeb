@@ -201,9 +201,10 @@ layout_validation() {
             echo "|✓| firefox is running. Make sure it's fresh with no anyother tabs!"
         } || {
             echo "|✓| firefox is running. killing and restarting is fresh with no anyother tabs!"
-            killall firefox &> /dev/null
+            hyprctl dispatch 'hl.dsp.window.close({ window = "class:^(firefox)$" })' >/dev/null
             hyprctl dispatch 'hl.dsp.focus({ workspace = "'"$((term_workspace + 1))"'" })'
             firefox "https://animepahe.pw" &
+            sleep 5
             key_press "CTRL" "R"
             sleep 2
             focus_term
@@ -214,13 +215,17 @@ layout_validation() {
         sleep 1
         hyprctl dispatch 'hl.dsp.focus({ workspace = "'"$((term_workspace + 1))"'" })'
         firefox "https://animepahe.pw" &
-        sleep 2
+        sleep 5
         key_press "CTRL" "R"
         focus_term 
     }
     [[ $(hyprctl getoption input:accel_profile -j | jq -r '.str') != "flat" ]] && {
-        echo -e "|⛌| Hyprland mouse accel profile has to be flat\nSet your config as:\n\nhl.config({\n    input = {\n        accel_profile = \"flat\"\n    }\n}) "
-        exit 1
+        echo -e "|⛌| Hyprland mouse accel profile has to be flat\nSetting your config as:\n\nhl.config({\n    input = {\n        accel_profile = \"flat\"\n    }\n}) "
+        hyprctl eval 'hl.config({
+                        input = {
+                            accel_profile = "flat"
+                        }
+                      })'
     } || {
         echo "|✓| Hyprland cursor acceleration profile has set to flat."
     }
@@ -246,14 +251,13 @@ tabbed_full_layout() {
     a_move "$Ep_x" "$Ep_y"
     click
     sleep $sleep
-    for ((TAB=0; TAB<=$count; TAB++)); do
+    # i comes from main
+    for ((TAB=0; TAB<=$i; TAB++)); do
         key_press "" "TAB"
     done
     sleep 0.5
     key_press "" "RETURN"
     sleep $sleep
-    
-    ((count++))
 
     a_move "$Download_x" "$Download_y"
     click
@@ -308,6 +312,7 @@ tabbed_full_layout() {
 }
 
 search_anime() {
+    recov_loop=$1
     a_move "675" "40"
     click
     #press_tab 4
@@ -322,7 +327,7 @@ search_anime() {
     case "${readThing,,}" in
         "no results found")
             echo "|⛌| That looks like it's not there! Nothing to do!"
-            exit 1
+            [[ -z $recov_loop ]] && exit 1
             ;;
         "${ani_name,,}")
             echo "|✓| Name matches exactly to the search result! Continuing"
@@ -332,7 +337,7 @@ search_anime() {
             ;;
         "")
             echo "|⛌| Searching error! Try again!"
-            exit 1
+            [[ -z $recov_loop ]] && exit 1
             ;;
         *)
             echo -n "|🤔| Name was found as $readThing. Continue? (y/n): "
@@ -349,7 +354,7 @@ search_anime() {
                 ;;
                 *)
                     echo "Invalid statement! Exiting..."
-                    exit 1
+                    [[ -z $recov_loop ]] && exit 1
             esac
     esac
     focus_ffox
@@ -499,9 +504,76 @@ download() {
     #extra sleep to help get focus on button correctly
     sleep $(echo "$sleep * 0.5"|bc -l)
     a_move "750.584" "$download_page_y_center"
-    #click
+    click
     sleep $sleep
 }
+
+waitUntilDownload() {
+    while [[ -n $(find ~/Downloads/ -type f -name "*.mp4.part") ]];do
+        sleep 1
+    done
+}
+
+downloadValidation() {
+
+    q=(
+        "360p"
+        "720p"
+        "1080p"
+    )
+    mapfile -t missingEps < <(./findAlgorithm.sh "$ep_count" "${q[quality]}")
+    
+    if [[ ${#missingEps[@]} != 0 ]]; then
+
+        clear
+        focus_term
+    
+        figlet "NOYO-RECOVERY!"
+        cowsay "Eps are missing! Starting recovery!"
+    
+        for i in ${missingEps[@]};do
+            echo "EP: $i is missing!"
+        done
+    
+        echo ""
+    
+        echo "Starting recovery!"
+        sleep 3
+        focus_ffox
+        return 0
+    
+    else
+    
+        return 1
+    
+    fi
+
+}
+
+recoveryMove() {
+
+    hyprctl dispatch 'hl.dsp.window.close({window = "class:^(firefox)$"})' >/dev/null
+    sleep $sleep
+    layout_validation
+    sleep 5
+
+    focus_ffox
+
+    sleep $sleep
+    while ! search_anime true;do
+        sleep 3
+        search_anime true
+    done
+    sleep $sleep
+    journeyToAnime
+    sleep $sleep
+
+    for i in ${missingEps[@]};do
+        tabbed_full_layout
+    done
+
+}
+
 
 main() {
     clear
@@ -511,12 +583,12 @@ main() {
     latency
     echo "Starting in 2 seconds."
     echo "Focusing browser"
-    sleep 0.5
+    sleep 5
     focus_ffox
-    sleep 2
+    sleep $sleep
     
     if [[ "$ani_search_skip" != "true" ]]; then
-        search_anime "ani_name"
+        search_anime
     
         sleep $sleep
         journeyToAnime
@@ -528,18 +600,67 @@ main() {
     done
 
     sleep 5
+    
     [[ $down_verify == "y" ]] && {
+    
         for ((d_eps=1; d_eps<=$ep_count;d_eps++)); do
+    
             [[ $d_eps == 1 ]] && {
+    
                 key_press "CTRL" "PRIOR"
+    
                 catpcha=$(notify-send "Noyo Weeb" "Please handle only this one's downloading because cloudfare messes up, afterwards enter \"y\" at terminal" --action=1=Done --action=2="Nothing to worry, no catpcha" -u critical)
+    
                 [[ $catpcha == "2" ]] && key_press "CTRL" "NEXT" && download
+    
             } || {
+    
             download
+    
             }
+    
+        done
+        #UI related
+        echo ""
+
+        waitUntilDownload
+        sleep $sleep
+
+        while downloadValidation; do
+            waitUntilDownload
+            [[ $count -ge 2 ]] && {
+                echo "failed to download eps after 5 attempts!"
+                echo "Exiting..."
+                timeout=true
+                break
+            }
+            latency
+            sleep $sleep
+            
+            recoveryMove
+            sleep 5
+            for (( i = 0; i < ${#missingEps[@]}; i++)); do
+                download
+            done
+            ((count++))
         done
     }
+
+    waitUntilDownload
+
+    if [[ $timeout == true ]]; then
+        figlet "FAILURE!!!"
+        echo "Failed to download episodes!"
+        echo "Exiting..."
+    else
+         figlet "SUCCESS!!!"|lolcat
+        echo "Successfully downloaded all $ep_count eps of $ani_name"
+        ls ~/Downloads/|lolcat
+        echo "Done!"
+    fi
+
     focus_term
+
 }
 
 main
