@@ -225,7 +225,7 @@ layout_validation() {
                         input = {
                             accel_profile = "flat"
                         }
-                      })'
+                      })' >/dev/null
     } || {
         echo "|✓| Hyprland cursor acceleration profile has set to flat."
     }
@@ -509,9 +509,15 @@ download() {
 }
 
 waitUntilDownload() {
+    focus_term
     while [[ -n $(find ~/Downloads/ -type f -name "*.mp4.part") ]];do
+        clear
+        figlet "Waiting for download!"
+        echo ""
+        ls ~/Downloads/*.mp4*|lolcat
         sleep 1
     done
+    focus_ffox
 }
 
 downloadValidation() {
@@ -628,7 +634,7 @@ main() {
 
         while downloadValidation; do
             waitUntilDownload
-            [[ $count -ge 2 ]] && {
+            [[ $count -ge 5 ]] && {
                 echo "failed to download eps after 5 attempts!"
                 echo "Exiting..."
                 timeout=true
